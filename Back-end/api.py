@@ -1,20 +1,4 @@
-"""
-api.py - SERVIDOR DO SISTEMA (Flask)
-
-Ele faz duas coisas:
-  1. Entrega a página HTML (static/index.html) para o navegador.
-  2. Recebe pedidos do JavaScript (fetch) e chama as funções do banco.py.
-     Devolve os resultados em JSON.
-
-Fluxo:
-  navegador (JavaScript) -> api.py (Flask) -> banco.py (ODBC) -> PostgreSQL
-                                                  <- resultado (JSON) <-
-
-Como rodar:
-    pip install flask pyodbc
-    python api.py
-    depois abra no navegador: http://localhost:5000
-"""
+"http://localhost:5000"
 
 from datetime import date, datetime
 from decimal import Decimal
