@@ -344,6 +344,7 @@ const COR_STATUS = { em_progresso: "#2563eb", inscricoes: "#f59e0b", finalizado:
 
 async function montarPainel(conteudo) {
     conteudo.innerHTML = `<div class="carregando">Carregando o painel...</div>`;
+    const titulo = document.getElementById("titulo");
     try {
         const [est, porStatus, ativos, lista] = await Promise.all([
             consulta("estatisticas_campeonatos"),
@@ -352,16 +353,21 @@ async function montarPainel(conteudo) {
             consulta("campeonatos_com_criador"),
         ]);
 
+        // Logo no lugar do título "Painel" (se logo.png não existir, mostra o texto)
+        titulo.innerHTML = `<img class="logo-painel" src="logo.png" alt="Pokémon Trading Card Game" onerror="this.outerHTML='Painel'">`;
+
         const modalidadeDe = (nome) => lista.find((c) => c.campeonato === nome)?.modalidade || "";
         const contagem = ORDEM_STATUS.map((s) => porStatus.find((r) => r.status === s)?.total || 0);
         const maior = Math.max(...contagem, 1);
         const destaque = ativos[0] || lista[0];
+        const nomeDestaque = destaque?.nome || destaque?.campeonato || "Nenhum campeonato em andamento";
+        const vagasDestaque = destaque?.max_participantes ?? destaque?.max ?? 0;
 
         conteudo.innerHTML = `
             <div class="banner">
                 <span class="selo">TEMPORADA 2026 · LIGA POKÉLIGA</span>
                 <h2>Os campeonatos da liga em um só painel</h2>
-                <p>Acompanhe inscrições, vagas e resultados. Cada tela mostra o que está acontecendo no banco.</p>
+                <p>Acompanhe inscrições, vagas e resultados. Cada tela mostra o comando SQL que está rodando no banco.</p>
                 <div class="botoes">
                     <button class="btn-branco" data-ir="1">Ver campeonatos</button>
                     <button class="btn-contorno" data-ir="6">Abrir relatórios</button>
@@ -370,7 +376,7 @@ async function montarPainel(conteudo) {
 
             <div class="cards">
                 <div class="card-num"><div><small>Total de campeonatos</small><strong>${est.total_campeonatos}</strong></div><div class="ico" style="background:var(--vermelho-claro);color:var(--vermelho)">🏆</div></div>
-                <div class="card-num"><div><small>Média de vagas</small><strong>${Number(est.media_vagas).toFixed(1)}</strong></div><div class="ico" style="background:var(--azul-claro);color:var(--azul)">🧮</div></div>
+                <div class="card-num"><div><small>Média de vagas</small><strong>${Number(est.media_vagas).toFixed(1)}</strong></div><div class="ico" style="background:var(--azul-claro);color:var(--azul)">▦</div></div>
                 <div class="card-num"><div><small>Maior nº de vagas</small><strong>${est.maior}</strong></div><div class="ico" style="background:var(--verde-claro);color:var(--verde)">↑</div></div>
                 <div class="card-num"><div><small>Menor nº de vagas</small><strong>${est.menor}</strong></div><div class="ico" style="background:var(--amarelo-claro);color:var(--amarelo)">↓</div></div>
             </div>
@@ -401,20 +407,23 @@ async function montarPainel(conteudo) {
                 <div class="painel-caixa destaque">
                     <div>
                         <div class="selo">EM ANDAMENTO AGORA</div>
-                        <h4>${esc(destaque?.nome || destaque?.campeonato || "Nenhum campeonato em andamento")}</h4>
-                        <div class="sub">${esc(modalidadeDe(destaque?.nome || destaque?.campeonato))}</div>
+                        <h4>${esc(nomeDestaque)}</h4>
+                        <div class="sub">${esc(modalidadeDe(nomeDestaque))}</div>
                     </div>
                     <div class="rodape">
-                        <span class="chip">👥 ${destaque?.max_participantes ?? destaque?.max ?? 0} vagas</span>
+                        <span class="chip">👥 ${vagasDestaque} vagas</span>
                         <span class="chip branco">em_progresso</span>
                     </div>
                 </div>
             </div>
+
+            <p class="rodape-fonte">Dados simulados com os valores do banco. Fonte: <code>estatisticas_campeonatos</code>, <code>campeonatos_por_status</code>, <code>view_campeonatos_ativos</code>.</p>
         `;
 
         conteudo.querySelectorAll("[data-ir]").forEach((b) =>
             b.addEventListener("click", () => mostrarAba(Number(b.dataset.ir))));
     } catch (erro) {
+        titulo.textContent = "Painel";
         conteudo.innerHTML = `<div class="msg erro">⚠ Não foi possível carregar o painel: ${esc(erro.message)}</div>`;
     }
 }

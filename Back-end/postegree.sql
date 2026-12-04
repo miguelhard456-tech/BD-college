@@ -1,3 +1,20 @@
+-- =====================================================================
+-- OS CAMP DOS GURI - Banco de Dados (PostgreSQL)
+--
+-- COMO RODAR NO PGADMIN:
+--   1) No banco "postgres", execute:
+--        DROP DATABASE IF EXISTS camp_dos_guri;
+--        CREATE DATABASE camp_dos_guri;
+--   2) Abra um Query Tool conectado em "camp_dos_guri" e execute
+--      este arquivo inteiro (Ctrl + Enter).
+--   Para ver o resultado de UM SELECT, selecione-o e aperte F5.
+-- =====================================================================
+
+
+-- =====================================================================
+-- 1. LIMPEZA (permite rodar o arquivo mais de uma vez)
+-- =====================================================================
+
 DROP TABLE IF EXISTS log_alteracoes, resultados_partida, partidas, rodadas,
                      fases, inscricoes, participantes, campeonatos,
                      modalidades, usuarios CASCADE;

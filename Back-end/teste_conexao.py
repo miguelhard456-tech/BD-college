@@ -1,3 +1,9 @@
+"""
+teste_conexao.py - Passo 1: confirma que o Python fala com o banco pelo ODBC.
+
+Rode:  python teste_conexao.py
+Se tudo estiver certo, aparece a lista de tabelas, os campeonatos e a contagem de participantes.
+"""
 import sys
 
 import banco as b

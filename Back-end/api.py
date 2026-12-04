@@ -1,14 +1,41 @@
-"http://localhost:5000"
+"""
+api.py - SERVIDOR DO SISTEMA (só biblioteca padrão do Python, sem framework)
 
+Faz duas coisas:
+  1. Entrega os arquivos da pasta static (index.html, app.js, estilo.css...).
+  2. Recebe pedidos do JavaScript e chama as funções do banco.py.
+     Responde sempre em JSON.
+
+Rotas:
+  GET  /                        -> index.html
+  GET  /api/consulta/<nome>     -> leituras (parâmetros na URL: ?minimo=30&maximo=70)
+  GET  /api/categoria/<id>      -> categoria do campeonato
+  POST /api/escrita/<nome>      -> alterações (dados em JSON no corpo)
+
+Como rodar:
+    python api.py
+    abra http://localhost:5000
+"""
+
+import json
+import os
+import re
 from datetime import date, datetime
 from decimal import Decimal
-
-from flask import Flask, jsonify, request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 import banco as b
 
 
-app = Flask(__name__, static_folder="static", static_url_path="")
+PASTA_STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+TIPOS_ARQUIVO = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+}
 
 
 # =====================================================================
@@ -16,10 +43,7 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 # =====================================================================
 
 def limpar(valor):
-    """
-    Converte os tipos do Python para tipos que o JSON aceita.
-    Decimal -> número, data -> texto. Faz isso dentro de listas e dicionários.
-    """
+    """Converte Decimal e datas para tipos que o JSON aceita."""
     if isinstance(valor, list):
         return [limpar(v) for v in valor]
     if isinstance(valor, dict):
@@ -32,10 +56,7 @@ def limpar(valor):
 
 
 def normalizar(valor):
-    """
-    Valores vindos do navegador chegam como texto.
-    '' vira None (campo vazio), '12' vira 12 (número), o resto fica como texto.
-    """
+    """'' vira None (NULL no banco); texto de número vira número; o resto fica texto."""
     if valor is None or valor == "":
         return None
     if isinstance(valor, str) and valor.lstrip("-").isdigit():
@@ -44,37 +65,28 @@ def normalizar(valor):
 
 
 def mensagem_do_banco(erro):
-    """
-    Pega só a parte útil da mensagem de erro do banco.
-    Ex.: 'duplicate key value violates unique constraint ...'
-    """
+    """Deixa só a parte útil da mensagem de erro do banco."""
     texto = erro.args[1] if len(erro.args) > 1 else str(erro)
     if "ERROR:" in texto:
         texto = texto.split("ERROR:", 1)[1]
     return texto.split("\n")[0].strip().rstrip(";")
 
 
-def responder(funcao):
-    """
-    Executa a função do banco.py e devolve JSON.
-    - Se der certo: 200 com o resultado.
-    - Se o banco recusar (UNIQUE, CHECK, trigger, RAISE EXCEPTION): 400 com a mensagem.
-    """
+def resposta_da_funcao(funcao):
+    """Executa a função do banco.py. Devolve (status, corpo) prontos para JSON."""
     try:
         resultado = funcao()
         if not isinstance(resultado, (list, dict)):
-            # funções que devolvem um valor simples (ex.: um número)
             resultado = {"resultado": resultado}
-        return jsonify(limpar(resultado))
+        return 200, limpar(resultado)
     except Exception as erro:
-        return jsonify(erro=mensagem_do_banco(erro)), 400
+        return 400, {"erro": mensagem_do_banco(erro)}
 
 
 # =====================================================================
-# MAPA: nome usado na URL -> função do banco.py
+# MAPA: nome da URL -> função do banco.py
 # =====================================================================
 
-# Consultas sem parâmetros
 CONSULTAS = {
     "usuarios": b.listar_usuarios,
     "modalidades": b.listar_modalidades,
@@ -104,7 +116,6 @@ CONSULTAS = {
     "log": b.listar_log,
 }
 
-# Consultas com parâmetros: nome -> (função, lista de parâmetros na ordem)
 CONSULTAS_COM_PARAMETROS = {
     "filtrar_campeonatos": (b.filtrar_campeonatos, ["status", "vagas_minimas"]),
     "buscar_participantes": (b.buscar_participantes_por_nickname, ["padrao"]),
@@ -117,7 +128,6 @@ CONSULTAS_COM_PARAMETROS = {
     "listar_inscritos": (b.funcao_listar_inscritos, ["id_campeonato"]),
 }
 
-# Escritas (INSERT, UPDATE, DELETE, CALL): nome -> (função, parâmetros)
 ESCRITAS = {
     "inserir_usuario": (b.inserir_usuario, ["nome", "email", "tipo_usuario"]),
     "inserir_participante": (b.inserir_participante, ["nome", "nickname", "email"]),
@@ -134,51 +144,96 @@ ESCRITAS = {
 
 
 # =====================================================================
-# ROTAS
+# SERVIDOR
 # =====================================================================
 
-@app.get("/")
-def pagina_inicial():
-    """Entrega a página HTML."""
-    return app.send_static_file("index.html")
+class Handler(BaseHTTPRequestHandler):
 
+    def _enviar_json(self, status, corpo):
+        dados = json.dumps(corpo, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(dados)))
+        self.end_headers()
+        self.wfile.write(dados)
 
-@app.get("/api/consulta/<nome>")
-def consulta(nome):
-    """Rotas de leitura (SELECT). Parâmetros vêm na URL: ?status=...&vagas_minimas=..."""
-    if nome in CONSULTAS:
-        return responder(CONSULTAS[nome])
-    if nome in CONSULTAS_COM_PARAMETROS:
-        funcao, parametros = CONSULTAS_COM_PARAMETROS[nome]
-        valores = [normalizar(request.args.get(p)) for p in parametros]
-        return responder(lambda: funcao(*valores))
-    return jsonify(erro=f"Consulta '{nome}' não existe"), 404
+    def _enviar_arquivo(self, caminho_relativo):
+        """Entrega um arquivo da pasta static. Impede sair dela (../)."""
+        caminho = os.path.realpath(os.path.join(PASTA_STATIC, caminho_relativo))
+        if not caminho.startswith(os.path.realpath(PASTA_STATIC) + os.sep) or not os.path.isfile(caminho):
+            return self._enviar_json(404, {"erro": "Arquivo não encontrado"})
+        extensao = os.path.splitext(caminho)[1].lower()
+        with open(caminho, "rb") as arquivo:
+            dados = arquivo.read()
+        self.send_response(200)
+        self.send_header("Content-Type", TIPOS_ARQUIVO.get(extensao, "application/octet-stream"))
+        self.send_header("Content-Length", str(len(dados)))
+        self.end_headers()
+        self.wfile.write(dados)
 
+    def do_GET(self):
+        url = urlparse(self.path)
+        caminho = url.path
 
-@app.get("/api/categoria/<int:id_campeonato>")
-def categoria(id_campeonato):
-    """Função categoria_campeonato(): usa as vagas do campeonato."""
-    def calcular():
-        vagas = b.vagas_do_campeonato(id_campeonato)
-        return {"categoria": b.funcao_categoria(vagas)}
-    return responder(calcular)
+        if caminho == "/":
+            return self._enviar_arquivo("index.html")
 
+        if caminho.startswith("/api/consulta/"):
+            nome = caminho[len("/api/consulta/"):]
+            parametros = {chave: valores[0] for chave, valores in parse_qs(url.query).items()}
+            if nome in CONSULTAS:
+                return self._enviar_json(*resposta_da_funcao(CONSULTAS[nome]))
+            if nome in CONSULTAS_COM_PARAMETROS:
+                funcao, lista = CONSULTAS_COM_PARAMETROS[nome]
+                valores = [normalizar(parametros.get(p)) for p in lista]
+                return self._enviar_json(*resposta_da_funcao(lambda: funcao(*valores)))
+            return self._enviar_json(404, {"erro": f"Consulta '{nome}' não existe"})
 
-@app.post("/api/escrita/<nome>")
-def escrita(nome):
-    """Rotas de escrita (INSERT, UPDATE, DELETE, CALL). Os dados vêm no corpo em JSON."""
-    if nome not in ESCRITAS:
-        return jsonify(erro=f"Operação '{nome}' não existe"), 404
-    funcao, parametros = ESCRITAS[nome]
-    dados = request.get_json(silent=True) or {}
-    valores = [normalizar(dados.get(p)) for p in parametros]
+        casou = re.fullmatch(r"/api/categoria/(\d+)", caminho)
+        if casou:
+            id_campeonato = int(casou.group(1))
 
-    def executar():
-        funcao(*valores)
-        return {"mensagem": "Operação realizada com sucesso."}
+            def calcular():
+                vagas = b.vagas_do_campeonato(id_campeonato)
+                return {"categoria": b.funcao_categoria(vagas)}
 
-    return responder(executar)
+            return self._enviar_json(*resposta_da_funcao(calcular))
+
+        # Qualquer outro caminho: arquivo da pasta static (app.js, estilo.css, imagens)
+        return self._enviar_arquivo(caminho.lstrip("/"))
+
+    def do_POST(self):
+        caminho = urlparse(self.path).path
+        if not caminho.startswith("/api/escrita/"):
+            return self._enviar_json(404, {"erro": "Rota não existe"})
+        nome = caminho[len("/api/escrita/"):]
+        if nome not in ESCRITAS:
+            return self._enviar_json(404, {"erro": f"Operação '{nome}' não existe"})
+
+        tamanho = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            dados = json.loads(self.rfile.read(tamanho) or b"{}")
+        except json.JSONDecodeError:
+            dados = {}
+
+        funcao, lista = ESCRITAS[nome]
+        valores = [normalizar(dados.get(p)) for p in lista]
+
+        def executar():
+            funcao(*valores)
+            return {"mensagem": "Operação realizada com sucesso."}
+
+        return self._enviar_json(*resposta_da_funcao(executar))
+
+    def log_message(self, formato, *argumentos):
+        """Mostra no terminal cada pedido, no mesmo estilo do servidor de desenvolvimento."""
+        print(f"{self.command} {self.path} -> {argumentos[1]}")
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    servidor = ThreadingHTTPServer(("127.0.0.1", 5000), Handler)
+    print("Servidor rodando em http://localhost:5000  (Ctrl+C para parar)")
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        print("\nServidor encerrado.")
