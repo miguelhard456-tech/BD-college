@@ -1,21 +1,4 @@
-"""
-api.py - SERVIDOR DO SISTEMA (só biblioteca padrão do Python, sem framework)
-
-Faz duas coisas:
-  1. Entrega os arquivos da pasta static (index.html, app.js, estilo.css...).
-  2. Recebe pedidos do JavaScript e chama as funções do banco.py.
-     Responde sempre em JSON.
-
-Rotas:
-  GET  /                        -> index.html
-  GET  /api/consulta/<nome>     -> leituras (parâmetros na URL: ?minimo=30&maximo=70)
-  GET  /api/categoria/<id>      -> categoria do campeonato
-  POST /api/escrita/<nome>      -> alterações (dados em JSON no corpo)
-
-Como rodar:
-    python api.py
-    abra http://localhost:5000
-"""
+"http://localhost:5000"
 
 import json
 import os

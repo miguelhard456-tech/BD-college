@@ -1,15 +1,3 @@
-/*
- * app.js - JavaScript da página PokéLiga.
- *
- * Esta página conversa com o api.py (mesmo endereço, localhost:5000).
- * Cada bloco envia um pedido à API; a API chama o banco.py; o banco.py fala com o PostgreSQL.
- */
-
-
-// =====================================================================
-// 1. AJUDANTES
-// =====================================================================
-
 const $ = (seletor) => document.querySelector(seletor);
 
 // Protege o texto antes de colocar na tela

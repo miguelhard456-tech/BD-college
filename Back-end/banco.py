@@ -1,36 +1,4 @@
-"""
-banco.py - CAMADA DE ACESSO AO BANCO (ODBC + pyodbc)
-
-Este é o ÚNICO arquivo que conversa com o PostgreSQL.
-O front-end (app.py) só chama as funções deste arquivo.
-
-Organização:
-  1. Configuração e conexão
-  2. Leitura (SELECT, WHERE, LIKE, BETWEEN, ORDER BY, NULL, DISTINCT)
-  3. JOINs
-  4. Agregações e GROUP BY / HAVING
-  5. Conjuntos e subconsultas (UNION, INTERSECT, EXCEPT, IN, SOME, ALL, EXISTS)
-  6. VIEWs
-  7. FUNCTIONs
-  8. PROCEDUREs (CALL)
-  9. Escrita (INSERT, UPDATE, DELETE)
- 10. Log (preenchido pelo TRIGGER)
-
-ANTES DE USAR: defina a variável CAMP_SENHA (veja LEIA_ME.md).
-"""
-
 import pyodbc
-
-
-# =====================================================================
-# 1. CONFIGURAÇÃO E CONEXÃO
-# =====================================================================
-
-# Cada pessoa configura a sua máquina por variáveis de ambiente.
-# Assim ninguém precisa editar o código. Se não definir, usa o valor padrão.
-#   CAMP_DRIVER   -> nome do driver no odbcad32 (Windows: "PostgreSQL Unicode(x64)")
-#   CAMP_SENHA    -> senha do usuário postgres (OBRIGATÓRIA)
-#   CAMP_SERVIDOR, CAMP_BANCO, CAMP_USUARIO -> normalmente não mudam
 import os
 
 DRIVER = os.getenv("CAMP_DRIVER", "PostgreSQL Unicode(x64)")
